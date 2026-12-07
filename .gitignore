@@ -10,3 +10,7 @@ sim/results_*.log
 # Azure trace: 1.1 GB raw CSV and per-day extracts are regenerated (sim/trace.py)
 data/traces/azure2024/*.csv
 data/traces/azure2024/*.npy
+data/traces/azure2024/*.npz
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.tmp

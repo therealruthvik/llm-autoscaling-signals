@@ -51,7 +51,18 @@ python analysis/followup_kind_vs_sim.py > analysis/results/followup_kind_vs_sim.
 python analysis/longctx_summary.py > analysis/results/longctx_summary.txt   # long-prompt T4 profile
 python analysis/summarize_trials.py runs/val_t4x2_v1 --csv analysis/results/val_t4x2_v1.csv > analysis/results/val_t4x2_v1_summary.txt
 python analysis/val_t4x2_compare.py > analysis/results/val_t4x2_compare.txt   # real 2xT4 vs kind vs sim, step12
-python analysis/burst_bound.py > analysis/results/burst_bound.txt   # signal-independent attainment bound, step load
+python analysis/burst_bound.py > analysis/results/burst_bound_v2.txt   # signal-independent attainment bound, step load
+# Revision round 1 (2026-12): sim checks and variants; analysis outputs are versioned
+python sim/calibration_check.py > sim/results/calibration_check_v1.txt   # multi-seed fit + held-out long-prompt check
+python sim/followup3.py --out sim/results/followup3_v1.csv               # trace30 variants (targets, tpot scale, sdrate, KPA, ...)
+python sim/trace30.py --window trough30 --out sim/results/trough30_v1.csv
+python sim/trace_variants.py --out sim/results/trace_variants_v1.csv --studies targets   # 24 h target sweep, heavy
+python analysis/trace_variants_summary.py > analysis/results/trace_variants_summary.txt
+python analysis/trace_mix.py > analysis/results/trace_mix.txt
+python analysis/engine_config.py > analysis/results/engine_config.txt
+python analysis/draining_check.py > analysis/results/draining_check.txt
+python analysis/burst_cost_tail.py > analysis/results/burst_cost_tail.txt
+python analysis/val_t4x2_paired.py > analysis/results/val_t4x2_paired.txt
 
 # Analysis -> analysis/results/*.txt, paper tables and figures
 python analysis/summarize_trials.py runs/main [--csv analysis/results/kind_trials.csv]

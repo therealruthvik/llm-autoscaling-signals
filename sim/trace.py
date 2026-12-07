@@ -19,7 +19,8 @@ cluster/loadgen.py --arrivals; `arrivals` writes those files, and `read_arrivals
 loads the same file into the simulator so both see identical requests.
 
 Usage: python sim/trace.py extract 2024-05-13
-       python sim/trace.py arrivals 2024-05-13 --seeds 1000 1001 1002
+       python sim/trace.py extract-lengths 2024-05-13
+       python sim/trace.py arrivals 2024-05-13 --seeds 1000 1001 1002 [--window trough30]
 """
 import argparse
 import csv
@@ -58,6 +59,52 @@ def extract(day):
     return a
 
 
+def lengths_path(day):
+    return os.path.join(TRACE_DIR, f"conv_{day}_lengths.npz")
+
+
+def extract_lengths(day):
+    """Arrival offsets plus ContextTokens and GeneratedTokens for `day`, sorted by
+    time (added in revision round 1 for the time-varying-mix replay)."""
+    t, c, g = [], [], []
+    with open(RAW) as f:
+        r = csv.reader(f)
+        next(r)
+        for row in r:
+            ts = row[0]
+            if not ts.startswith(day):
+                continue
+            h, m, sec = ts[11:].split("+")[0].split(":")
+            t.append(int(h) * 3600 + int(m) * 60 + float(sec))
+            c.append(int(row[1]))
+            g.append(int(row[2]))
+    t, c, g = np.array(t), np.array(c), np.array(g)
+    o = np.argsort(t, kind="stable")
+    np.savez_compressed(lengths_path(day), t=t[o], ctx=c[o], gen=g[o])
+    return t[o], c[o], g[o]
+
+
+def make_arrivals_lengths(day, peak_rps, seed, scale, start_h=0.0, hours=24.0,
+                          max_in=1024, max_out=512, min_len=8):
+    """Like make_arrivals, but each kept request takes its own ContextTokens and
+    GeneratedTokens from the trace, multiplied by `scale` (one constant per
+    dimension, a (ctx, gen) pair) and clipped to the calibrated range."""
+    z = np.load(lengths_path(day))
+    times, ctx, gen = z["t"], z["ctx"], z["gen"]
+    k = thin_factor(load_day(day), peak_rps)
+    lo, hi = start_h * 3600, (start_h + hours) * 3600
+    sel = (times >= lo) & (times < hi)
+    times, ctx, gen = times[sel] - lo, ctx[sel], gen[sel]
+    rng = np.random.default_rng(seed)
+    keep = rng.random(len(times)) < k
+    reqs = []
+    for t, c, g in zip(times[keep], ctx[keep], gen[keep]):
+        pin = int(np.clip(round(c * scale[0]), min_len, max_in))
+        pout = int(np.clip(round(g * scale[1]), min_len, max_out))
+        reqs.append(S.Req(len(reqs), float(t), pin, pout))
+    return reqs, k
+
+
 def load_day(day):
     return np.load(day_path(day))
 
@@ -87,17 +134,22 @@ def make_arrivals(day, peak_rps, seed, start_h=0.0, hours=24.0,
 # 30-minute window with the widest per-minute rate range of the day at peak 20
 # (15:50-16:20 UTC on 2024-05-13: 11.6-18.1 req/s per minute, mean 15.0).
 TRACE30 = {"day": "2024-05-13", "start_h": 15 + 50 / 60, "hours": 0.5, "peak": 20.0}
+# Revision round 1 (REV-11): a 30-minute window that starts in the night trough
+# (04:00-04:30 UTC, about 10 req/s at peak 20), chosen by a simulated screen of
+# trough windows in which the running policy (target 50) undershoots.
+TROUGH30 = {"day": "2024-05-13", "start_h": 4.0, "hours": 0.5, "peak": 20.0}
+WINDOWS = {"trace30": TRACE30, "trough30": TROUGH30}
 
 
-def arrivals_path(seed):
-    return os.path.join(TRACE_DIR, "trace30", f"seed{seed}.arrivals.jsonl")
+def arrivals_path(seed, window="trace30"):
+    return os.path.join(TRACE_DIR, window, f"seed{seed}.arrivals.jsonl")
 
 
-def write_arrivals(seed):
-    reqs, _ = make_arrivals(TRACE30["day"], TRACE30["peak"], seed,
-                            start_h=TRACE30["start_h"], hours=TRACE30["hours"])
-    os.makedirs(os.path.dirname(arrivals_path(seed)), exist_ok=True)
-    with open(arrivals_path(seed), "w") as f:
+def write_arrivals(seed, window="trace30"):
+    w = WINDOWS[window]
+    reqs, _ = make_arrivals(w["day"], w["peak"], seed, start_h=w["start_h"], hours=w["hours"])
+    os.makedirs(os.path.dirname(arrivals_path(seed, window)), exist_ok=True)
+    with open(arrivals_path(seed, window), "w") as f:
         for r in reqs:
             f.write(json.dumps({"t": round(r.t_arr, 6), "pin": r.pin, "pout": r.pout}) + "\n")
     return len(reqs)
@@ -110,16 +162,21 @@ def read_arrivals(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["extract", "arrivals"])
+    ap.add_argument("cmd", choices=["extract", "extract-lengths", "arrivals"])
     ap.add_argument("day")
     ap.add_argument("--seeds", type=int, nargs="+", default=[1000, 1001, 1002])
+    ap.add_argument("--window", default="trace30", choices=sorted(WINDOWS))
     args = ap.parse_args()
-    if args.cmd == "extract":
+    if args.cmd == "extract-lengths":
+        t, _, _ = extract_lengths(args.day)
+        print(f"{args.day}: {len(t)} requests with lengths -> {lengths_path(args.day)}")
+    elif args.cmd == "extract":
         a = extract(args.day)
         print(f"{args.day}: {len(a)} arrivals -> {day_path(args.day)}")
     else:
         for seed in args.seeds:
-            print(f"seed {seed}: {write_arrivals(seed)} requests -> {arrivals_path(seed)}")
+            print(f"seed {seed}: {write_arrivals(seed, args.window)} requests -> "
+                  f"{arrivals_path(seed, args.window)}")
 
 
 if __name__ == "__main__":

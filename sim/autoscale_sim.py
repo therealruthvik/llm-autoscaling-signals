@@ -35,6 +35,18 @@ Cluster model:
     desired = ceil(total / target); Value target -> ceil(current * value / target);
     10% tolerance; scale-up limited to max(4 pods, 100%) per sync; scale-down
     uses the max desired over the stabilization window; newest pods removed first
+Optional cfg knobs added in revision round 1 (all off by default, so earlier
+results are unchanged):
+  - "scaledown_rate": [pods, period_s] - HPA behavior.scaleDown policy: remove at
+    most `pods` replicas per `period_s` seconds
+  - "count_draining": True - removed pods that are still draining keep reporting
+    their waiting/running/kv metrics (Prometheus keeps scraping a terminating pod)
+  - "init_replicas": n - start with n Ready replicas instead of the floor
+  - policy {"kpa": True, "target": c} - Knative Pod Autoscaler rule on in-flight
+    requests (running + waiting) per pod, read directly every "kpa_tick" s (default
+    2 s): 60 s stable window, 6 s panic window, panic when the panic-window desired
+    count reaches 2x the current count, no scale-in while panicking or for 60 s
+    after, scale-in at most 2x per tick
 """
 import argparse
 import heapq
@@ -114,6 +126,7 @@ class Sim:
         self.ev = []
         self.seq = 0
         self.reps = []
+        self.alive = []          # replicas not yet killed, in creation order
         self.reqs = arrivals
         self.desired_hist = []   # (t, desired) for stabilization
         self.scraped = {}        # replica id -> (t, metrics snapshot)
@@ -123,6 +136,12 @@ class Sim:
         self.max_seqs = cfg.get("max_seqs", MAX_SEQS)
         self.floor = policy.get("min", 1)
         self.spec = max(self.spec, self.floor)
+        if cfg.get("init_replicas") and "static" not in policy:
+            self.spec = max(self.floor, int(cfg["init_replicas"]))
+        self.raw_desired = []    # (t, desired before floor/max clamp)
+        self.removals = []       # times of scale-down removals (scaledown_rate)
+        self.kpa_hist = []       # (t, in-flight total) for the KPA rule
+        self.kpa_panic_until = -1.0
         self.arrived = 0         # gateway counter, scraped for the ingress signal
         self.gw_hist = []        # (t, arrived) scrapes of the gateway counter
         for _ in range(self.spec):
@@ -138,13 +157,14 @@ class Sim:
         t_ready = self.t if ready_now else self.t + SCHED_DELAY + self.cfg["startup"]
         rep = Replica(rid, self.t, t_ready, ready=ready_now)
         self.reps.append(rep)
+        self.alive.append(rep)
         if not ready_now:
             self.push(t_ready, "ready", rid)
         # each pod gets its own scrape phase
         self.push(self.t + self.rng.uniform(0, self.cfg["scrape"]), "scrape", rid)
 
     def live(self):
-        return [r for r in self.reps if r.removed_at is None]
+        return [r for r in self.alive if r.removed_at is None]
 
     # -- replica engine
     def kick(self, rep):
@@ -201,7 +221,9 @@ class Sim:
     def metric_value(self):
         """Value of the policy signal as KEDA would read it from Prometheus."""
         kind = self.policy["signal"]
-        snaps = [self.scraped[r.rid][1] for r in self.live() if r.rid in self.scraped]
+        pods = (list(self.alive) if self.cfg.get("count_draining")
+                else self.live())
+        snaps = [self.scraped[r.rid][1] for r in pods if r.rid in self.scraped]
         win = self.cfg.get("rate_window", 60.0)
         if kind == "waiting" and self.cfg.get("routing") == "central":
             return sum(s[kind] for s in snaps) + len(self.central)
@@ -211,6 +233,8 @@ class Sim:
             tot = 0.0
             for r in self.live():
                 hist = [h for h in getattr(r, "succ_hist", []) if h[0] >= self.t - win]
+                if hasattr(r, "succ_hist"):
+                    r.succ_hist = hist  # older scrapes are never read again
                 if len(hist) >= 2:
                     tot += (hist[-1][1] - hist[0][1]) / max(1e-9, hist[-1][0] - hist[0][0])
             return tot
@@ -222,14 +246,50 @@ class Sim:
         if kind == "ttft":  # p90 of TTFTs observed in the last rate_window s (as scraped)
             vals = []
             for r in self.live():
+                r.ttft_obs = [o for o in r.ttft_obs if o[0] >= self.t - win]
                 cut = self.scraped.get(r.rid, (0, None))[0]
                 vals += [v for (t, v) in r.ttft_obs if self.t - win <= t <= cut]
             return float(np.percentile(vals, 90)) if vals else 0.0
         raise ValueError(kind)
 
+    def kpa_sync(self):
+        cur = self.spec
+        tot = sum(len(r.waiting) + len(r.prefill) + len(r.running)
+                  for r in self.alive if r.ready and r.removed_at is None)
+        self.kpa_hist.append((self.t, tot))
+        self.kpa_hist = [h for h in self.kpa_hist if h[0] >= self.t - 60.0]
+        stable = np.mean([v for _, v in self.kpa_hist])
+        panic = np.mean([v for t, v in self.kpa_hist if t >= self.t - 6.0])
+        tgt = self.policy["target"]
+        d_stable = max(1, math.ceil(stable / tgt))
+        d_panic = max(1, math.ceil(panic / tgt))
+        if d_panic >= 2 * cur:
+            self.kpa_panic_until = self.t + 60.0
+        if self.t < self.kpa_panic_until:
+            desired = max(cur, d_panic, d_stable)
+        else:
+            desired = max(d_stable, math.ceil(cur / 2))
+        self.raw_desired.append((self.t, desired))
+        new = min(max(desired, self.floor), self.cfg["max_replicas"])
+        self._apply(cur, new, tot)
+
+    def _apply(self, cur, new, val):
+        if new > cur:
+            for _ in range(new - cur):
+                self.add_replica()
+        elif new < cur:
+            victims = sorted(self.live(), key=lambda r: (r.ready, -r.t_created))[:cur - new]
+            for rep in victims:
+                self.remove(rep)
+        self.spec = new
+        self.trace.append((self.t, new, sum(r.ready for r in self.live()),
+                           len(self.alive), val))
+
     def hpa_sync(self):
         if "static" in self.policy:
             return
+        if self.policy.get("kpa"):
+            return self.kpa_sync()
         cur = self.spec
         val = self.metric_value()
         rules = self.policy["triggers"] if "triggers" in self.policy else [self.policy]
@@ -242,6 +302,7 @@ class Sim:
                 ratio = v / rule["target"]
             d = cur if abs(ratio - 1) <= 0.1 else math.ceil(cur * ratio)
             desired = max(desired, d)
+        self.raw_desired.append((self.t, desired))
         desired = min(max(desired, self.floor), self.cfg["max_replicas"])
         self.desired_hist.append((self.t, desired))
         win = [d for (t, d) in self.desired_hist if t >= self.t - self.cfg["stabilization"]]
@@ -249,6 +310,12 @@ class Sim:
             new = min(desired, cur + max(4, cur))
         else:
             new = min(cur, max(win))
+            rate = self.cfg.get("scaledown_rate")
+            if rate and new < cur:
+                pods, period = rate
+                recent = sum(1 for t in self.removals if t > self.t - period)
+                new = max(new, cur - max(0, int(pods) - recent))
+                self.removals += [self.t] * (cur - new)
         if new > cur:
             for _ in range(new - cur):
                 self.add_replica()
@@ -259,7 +326,7 @@ class Sim:
                 self.remove(rep)
         self.spec = new
         self.trace.append((self.t, new, sum(r.ready for r in self.live()),
-                           sum(not r.dead for r in self.reps), val))
+                           len(self.alive), val))
 
     def _uses(self, signal):
         rules = self.policy.get("triggers", [self.policy])
@@ -281,6 +348,7 @@ class Sim:
     def on_kill(self, rid):
         rep = self.reps[rid]
         rep.dead = True
+        self.alive.remove(rep)
         for r in rep.waiting + rep.prefill + rep.running:
             r.failed = True
             r.t_done = self.t
@@ -305,7 +373,7 @@ class Sim:
     def on_arrival(self, i):
         r = self.reqs[i]
         self.arrived += 1
-        ready = [x for x in self.reps if x.ready and x.removed_at is None]
+        ready = [x for x in self.alive if x.ready and x.removed_at is None]
         if not ready:
             r.failed = True
             r.t_done = self.t
@@ -359,7 +427,9 @@ class Sim:
             elif kind == "hpa":
                 self.hpa_sync()
                 if not (t > t_last + 900 and all(r.t_done is not None for r in self.reqs)):
-                    self.push(t + self.cfg["sync"], "hpa")
+                    period = (self.cfg.get("kpa_tick", 2.0) if self.policy.get("kpa")
+                              else self.cfg["sync"])
+                    self.push(t + period, "hpa")
         return self
 
 
@@ -398,6 +468,11 @@ POLICIES["combined"] = {"signal": "waiting", "type": "AverageValue", "target": 5
                         "triggers": [POLICIES["queue"] | {}, POLICIES["kv-default"] | {}]}
 POLICIES["combined-cal"] = {"signal": "waiting", "type": "AverageValue", "target": 5,
                             "triggers": [POLICIES["queue"] | {}, POLICIES["kv-cal"] | {}]}
+# revision round 1: mirrored in cluster/policies/generate.py
+POLICIES["running-30"] = POLICIES["running"] | {"target": 30}
+POLICIES["ingress-alarm"] = {"signal": "ingress", "type": "AverageValue", "target": 6.4,
+                             "triggers": [POLICIES["ingress"] | {},
+                                          POLICIES["running"] | {"target": 150}]}
 for n in (1, 2, 3, 4):
     POLICIES[f"static-{n}"] = {"static": n}
 # static floor plus reactive scaling (KEDA minReplicaCount = 2)

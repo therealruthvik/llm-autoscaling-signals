@@ -1,0 +1,7 @@
+SIMULATED, base configuration, mean of 5 seeds: pod-seconds and ratio to static-3
+step running  +30 s:   2030 /  1170 = 1.74   +120 s:   2568 /  1440 = 1.78
+step kv-cal   +30 s:   2114 /  1170 = 1.81   +120 s:   2654 /  1440 = 1.84
+step queue    +30 s:   2465 /  1170 = 2.11   +120 s:   3185 /  1440 = 2.21
+ramp running  +30 s:   2586 /  1410 = 1.83   +120 s:   2837 /  1680 = 1.69
+ramp kv-cal   +30 s:   2617 /  1410 = 1.86   +120 s:   2873 /  1680 = 1.71
+ramp queue    +30 s:   2694 /  1410 = 1.91   +120 s:   3365 /  1680 = 2.00

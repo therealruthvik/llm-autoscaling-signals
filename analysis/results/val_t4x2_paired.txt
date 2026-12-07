@@ -1,0 +1,7 @@
+MEASURED (2xT4, real vLLM, scripted HPA), step12: per-seed attainment differences
+  kv-cal - running : +0.053, -0.016, +0.007   (mean +0.015)
+ running - queue   : +0.014, +0.053, +0.062   (mean +0.043)
+  kv-cal - queue   : +0.068, +0.037, +0.069   (mean +0.058)
+ running - static-1: +0.010, +0.097, +0.099   (mean +0.069)
+  kv-cal - static-1: +0.063, +0.082, +0.105   (mean +0.083)
+   queue - static-1: -0.004, +0.045, +0.037   (mean +0.026)

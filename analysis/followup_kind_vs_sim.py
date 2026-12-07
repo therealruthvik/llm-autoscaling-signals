@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-followup_kind_vs_sim.py - follow-up kind campaigns (measured on the emulator)
+followup_kind_vs_sim.py - follow-up kind campaigns (emulated)
 next to the simulator with the same seeds:
   runs/followup_kind_v1   ingress, running-floor2 x step, ramp   vs sim/results/followup2_v1.csv (base)
   runs/val_kind_step12_v1 two-replica cap, step12               vs sim/results/validation_step12_v1.csv

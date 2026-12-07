@@ -1,0 +1,61 @@
+step load, kind cluster (emulated), 5 trials per policy
+t_fill <= 21.1 s, arrivals miss from 21.7 s after burst start until an added replica is ready
+     policy  ready_lag_s   bound  emulated  bound-emulated
+     kv-cal         91.0   0.516     0.322           0.194
+    running         93.7   0.497     0.318           0.179
+   combined        102.5   0.434     0.275           0.159
+      queue        105.8   0.411     0.256           0.155
+       ttft        112.4   0.364     0.196           0.168
+        qps        120.0   0.312     0.120           0.193
+ kv-default        120.0   0.312     0.064           0.248
+
+per trial (lag capped at the 120 s burst; * = no added replica ready during the burst)
+     policy trial ready_lag_s detect_s  bound emulated    gap
+     kv-cal     0       85.0      12.0  0.550    0.351  0.199
+     kv-cal     1       84.8      11.8  0.554    0.356  0.198
+     kv-cal     2       99.4      26.4  0.479    0.277  0.203
+     kv-cal     3       85.4      12.4  0.551    0.342  0.208
+     kv-cal     4      100.1      27.1  0.447    0.285  0.162
+    running     0       83.8      10.8  0.559    0.376  0.183
+    running     1       99.7      26.7  0.449    0.292  0.157
+    running     2      100.2      27.2  0.474    0.289  0.185
+    running     3       99.3      26.3  0.452    0.273  0.180
+    running     4       85.5      12.5  0.551    0.362  0.189
+   combined     0      114.7      41.7  0.339    0.205  0.134
+   combined     1       99.5      26.5  0.450    0.300  0.151
+   combined     2       98.9      25.9  0.483    0.291  0.192
+   combined     3       99.5      26.5  0.451    0.289  0.162
+   combined     4      100.0      27.0  0.448    0.293  0.155
+      queue     0      114.8      41.8  0.338    0.212  0.126
+      queue     1       98.4      25.4  0.458    0.292  0.166
+      queue     2       99.2      26.2  0.481    0.297  0.184
+      queue     3       99.9      26.9  0.448    0.287  0.161
+      queue     4      116.4      43.4  0.332    0.193  0.139
+       ttft     0      114.5      41.5  0.340    0.188  0.151
+       ttft     1      116.8      43.8  0.328    0.186  0.142
+       ttft     2      100.7      27.7  0.470    0.242  0.228
+       ttft     3      116.2      43.2  0.333    0.174  0.159
+       ttft     4      114.0      41.0  0.350    0.191  0.158
+        qps     0      120.0*     47.0  0.301    0.118  0.183
+        qps     1      120.0*     47.0  0.305    0.124  0.181
+        qps     2      120.0*     47.0  0.341    0.116  0.226
+        qps     3      120.0*     47.0  0.306    0.119  0.187
+        qps     4      120.0*     47.0  0.307    0.121  0.186
+ kv-default     0      120.0*     47.0  0.301    0.061  0.240
+ kv-default     1      120.0*     47.0  0.305    0.070  0.236
+ kv-default     2      120.0*     47.0  0.341    0.060  0.282
+ kv-default     3      120.0*     47.0  0.306    0.065  0.241
+ kv-default     4      120.0*     47.0  0.307    0.066  0.241
+gap (bound - emulated): policy means 0.155-0.248, individual trials 0.126-0.282; bound holds in 35 of 35 trials
+
+detection lag per policy (mean ready lag - 73 s; policies with no replica ready during the burst give a lower bound)
+     kv-cal:  18.0 s
+    running:  20.7 s
+   combined:  29.5 s
+      queue:  32.8 s
+       ttft:  39.4 s
+        qps:  47.0 s  (5 of 5 trials censored at 120 s: >= value)
+ kv-default:  47.0 s  (5 of 5 trials censored at 120 s: >= value)
+
+across 25 trials with a replica ready during the burst: attainment = 0.827 -0.0055 * ready_lag, R^2 = 0.96
+ready lags (s), sorted: 84 85 85 85 85 98 99 99 99 99 99 100 100 100 100 100 100 101 114 115 115 115 116 116 117

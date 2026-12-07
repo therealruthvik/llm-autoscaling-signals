@@ -42,8 +42,8 @@ LOADS = {
 
 # Trace replay: thinned 30-minute window of the Azure LLM trace (sim/trace.py);
 # the arrival file depends on the trial seed.
-TRACE_LOADS = {"trace30": os.path.join(ROOT, "data", "traces", "azure2024", "trace30",
-                                       "seed{seed}.arrivals.jsonl")}
+TRACE_LOADS = {w: os.path.join(ROOT, "data", "traces", "azure2024", w, "seed{seed}.arrivals.jsonl")
+               for w in ("trace30", "trough30")}  # trough30 added in revision round 1
 for _name in TRACE_LOADS:
     LOADS[_name] = ["0:1800"]  # duration only (summary window); arrivals come from the file
 

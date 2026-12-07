@@ -1,0 +1,11 @@
+EMULATED (kind): runs/trace30_kind_v1
+                       trial deleted pods with samples after delete samples nonzero running max s after
+      trace30/ingress/trial0            0                         0       0               0           0
+      trace30/ingress/trial1            0                         0       0               0           0
+        trace30/queue/trial0           49                        42    2088             114         132
+        trace30/queue/trial1           42                        42    1858              96         133
+      trace30/running/trial0           26                        26    1342              53         134
+      trace30/running/trial1           30                        28    1424              61         134
+     trace30/static-3/trial0            0                         0       0               0           0
+     trace30/static-3/trial1            0                         0       0               0           0
+pods.jsonl is polled about every 2 s, so 'after delete' can include up to one poll interval of samples from before the delete; the Prometheus range query step is 5 s.

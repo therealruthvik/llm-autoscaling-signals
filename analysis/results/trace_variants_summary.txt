@@ -1,0 +1,62 @@
+SIMULATED. Mean of 3 thinning seeds [min-max]. ratio = mean replicas / reference static size (3 at peak 20, 5 at peak 40); node k1/k4 = node-seconds with 1 or 4 replicas per node, idle node released after 600 s, / reference static node-seconds.
+    study                variant peak attain     [min-max] worst_h replicas ratio events node_k1 node_k4 floor_bind
+  targets       ingress-6.4-w300   20  1.000 [0.999-1.000]   0.989     2.58  0.86      9    0.87    1.00           
+  targets        ingress-6.4-w60   20  1.000 [0.999-1.000]   0.989     2.52  0.84     65    0.88    1.00           
+  targets       kv-cal-0.03-w300   20  1.000 [1.000-1.000]   0.991     3.74  1.25    221    1.44    1.37           
+  targets        kv-cal-0.03-w60   20  1.000 [1.000-1.000]   0.991     4.19  1.40    853    1.93    1.90           
+  targets       kv-cal-0.06-w300   20  0.995 [0.993-0.997]   0.934     3.75  1.25    461    1.68    1.63           
+  targets        kv-cal-0.06-w60   20  0.946 [0.937-0.959]   0.723     4.78  1.59   1409    2.38    2.18           
+  targets        kv-cal-0.1-w300   20  0.907 [0.878-0.922]   0.777     3.74  1.25    640    1.71    1.65           
+  targets         kv-cal-0.1-w60   20  0.752 [0.735-0.786]   0.600     4.22  1.41   1396    2.01    1.91           
+  targets        running-20-w300   20  1.000 [1.000-1.000]   0.991     3.92  1.31    173    1.47    1.41           
+  targets         running-20-w60   20  1.000 [1.000-1.000]   0.991     4.33  1.44    825    1.92    1.89           
+  targets        running-30-w300   20  1.000 [0.999-1.000]   0.991     3.56  1.19    286    1.43    1.32           
+  targets         running-30-w60   20  0.999 [0.999-1.000]   0.983     4.55  1.52   1208    2.23    1.99           
+  targets        running-50-w300   20  0.994 [0.991-0.997]   0.912     3.59  1.20    441    1.59    1.57           
+  targets         running-50-w60   20  0.920 [0.905-0.939]   0.714     5.10  1.70   1546    2.54    2.28           
+  targets        running-70-w300   20  0.926 [0.919-0.939]   0.795     3.91  1.30    636    1.87    1.68           
+  targets         running-70-w60   20  0.814 [0.789-0.851]   0.629     4.35  1.45   1358    2.13    1.86           
+  targets       ingress-6.4-w300   40  0.998 [0.998-0.998]   0.952     4.69  0.94     16    0.94    0.80           
+  targets        ingress-6.4-w60   40  0.998 [0.998-0.998]   0.952     4.56  0.91     89    0.95    0.79           
+  targets       kv-cal-0.03-w300   40  0.999 [0.999-0.999]   0.972     6.88  1.38    298    1.57    1.18           
+  targets        kv-cal-0.03-w60   40  0.999 [0.999-0.999]   0.972     8.30  1.66   1299    2.34    1.65           
+  targets       kv-cal-0.06-w300   40  0.956 [0.950-0.968]   0.871    10.56  2.11   1063    3.18    2.18           
+  targets        kv-cal-0.06-w60   40  0.867 [0.848-0.888]   0.729    12.69  2.54   2431    3.93    2.64           
+  targets        kv-cal-0.1-w300   40  0.823 [0.807-0.842]   0.774     8.33  1.67   1086    2.42    1.68           
+  targets         kv-cal-0.1-w60   40  0.681 [0.672-0.695]   0.608     8.88  1.78   2070    2.58    1.77           
+  targets        running-20-w300   40  0.999 [0.999-0.999]   0.975     7.19  1.44    229    1.59    1.18           
+  targets         running-20-w60   40  0.999 [0.999-0.999]   0.975     8.01  1.60   1052    2.10    1.51           
+  targets        running-30-w300   40  0.999 [0.999-0.999]   0.971     7.06  1.41    473    1.76    1.30           
+  targets         running-30-w60   40  0.996 [0.995-0.998]   0.968     9.97  1.99   1849    3.06    2.09           
+  targets        running-50-w300   40  0.941 [0.927-0.955]   0.860    11.00  2.20   1121    3.37    2.28           
+  targets         running-50-w60   40  0.852 [0.834-0.862]   0.706    12.66  2.53   2463    3.93    2.64           
+  targets        running-70-w300   40  0.876 [0.860-0.888]   0.812     9.17  1.83   1101    2.73    1.92           
+  targets         running-70-w60   40  0.736 [0.697-0.775]   0.632    10.04  2.01   2232    2.98    2.08           
+
+startup82            ingress-s82   40  0.998 [0.998-0.998]   0.948     4.56  0.91     89    0.95    0.79           
+startup82             kv-cal-s82   40  0.843 [0.820-0.869]   0.704    13.07  2.61   2455    4.02    2.70           
+startup82            running-s82   40  0.850 [0.837-0.868]   0.726    12.27  2.45   2321    3.81    2.55           
+
+ tpotflat       kv-cal-0.06-flat   40  0.999 [0.999-0.999]   0.979     4.18  0.84    818    1.09    0.90           
+ tpotflat        running-30-flat   40  0.999 [0.999-0.999]   0.982     4.71  0.94    605    1.16    0.94           
+ tpotflat        running-50-flat   40  0.999 [0.999-0.999]   0.980     4.10  0.82    810    1.07    0.90           
+
+reps113 runs in sim/results/trace_variants_v1.csv; 1 variant-peak cells with != 3 seeds
+
+== Pre-revision runs (sim/results/trace_v1.csv): ingress misses by hour
+peak 20 seed 1000: 564 of 1109347 requests missed (0.051%); hour-0 attainment 0.985; hours 1-23 below 1.0: none
+peak 20 seed 1001: 676 of 1110534 requests missed (0.061%); hour-0 attainment 0.982; hours 1-23 below 1.0: none
+peak 20 seed 1002: 0 of 1109349 requests missed (0.000%); hour-0 attainment 1.000; hours 1-23 below 1.0: none
+peak 40 seed 1000: 3762 of 2219065 requests missed (0.170%); hour-0 attainment 0.951; hours 1-23 below 1.0: none
+peak 40 seed 1001: 3910 of 2220546 requests missed (0.176%); hour-0 attainment 0.949; hours 1-23 below 1.0: none
+peak 40 seed 1002: 3338 of 2220356 requests missed (0.150%); hour-0 attainment 0.956; hours 1-23 below 1.0: none
+
+== Static sizes (trace_v1.csv): node-seconds equal pod-seconds for k=1; for k=4 a static size n needs ceil(n/4) nodes all day
+peak 20 static-2: attain 0.717, node k1 ratio 0.67, node k4 ratio 1.00
+peak 20 static-3: attain 1.000, node k1 ratio 1.00, node k4 ratio 1.00
+peak 20 static-4: attain 1.000, node k1 ratio 1.33, node k4 ratio 1.00
+peak 40 static-2: attain 0.000, node k1 ratio 0.40, node k4 ratio 0.50
+peak 40 static-3: attain 0.143, node k1 ratio 0.60, node k4 ratio 0.50
+peak 40 static-4: attain 0.715, node k1 ratio 0.80, node k4 ratio 0.50
+peak 40 static-5: attain 1.000, node k1 ratio 1.00, node k4 ratio 1.00
+peak 40 static-6: attain 1.000, node k1 ratio 1.20, node k4 ratio 1.00

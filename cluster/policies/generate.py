@@ -63,6 +63,12 @@ POLICIES = {
     "ingress": ("Offered load: requests/s arriving at the gateway, target 6.4 per replica = 80% of measured T4 capacity.",
                 [trig('sum(rate(gateway_requests_total{job="gateway"}[1m]))', "6.4")]),
 }
+# Revision round 1: running at a lower target (trace target sweep, REV-05/REV-11),
+# and ingress with a running-request alarm trigger at 150 per replica (REV-27).
+POLICIES["running-30"] = ("Batch size as in running, target 30 per replica (revision round 1).",
+                          [trig(f'sum(vllm:num_requests_running{{{NS}}})', "30")])
+POLICIES["ingress-alarm"] = ("Offered load as in ingress, plus running requests per replica > 150 as an alarm; HPA takes the max.",
+                             POLICIES["ingress"][1] + [trig(f'sum(vllm:num_requests_running{{{NS}}})', "150")])
 # Static floor plus reactive scaling: same triggers, minReplicaCount 2.
 MIN = {"running-floor2": 2}
 POLICIES["running-floor2"] = ("Batch size as in running, with a static floor of 2 replicas (minReplicaCount 2).",

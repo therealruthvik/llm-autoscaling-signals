@@ -1,0 +1,39 @@
+== TRACE 2024-05-13: 4598555 requests; day mean context 1631, generated 103 tokens
+hour  requests ctx_mean ctx_p90 gen_mean gen_p90 ctx+gen mean
+   0    157782     1735    4339    110.5     359         1845
+   1    180692     1741    4412    109.4     356         1850
+   2    180973     1773    4508    109.7     357         1882
+   3    148229     1734    4349    107.8     349         1842
+   4    147516     1788    4508    112.8     365         1901
+   5    160461     1802    4534    114.5     371         1917
+   6    186221     1779    4447    113.8     371         1893
+   7    191780     1762    4347    114.0     371         1876
+   8    206485     1715    4153    111.1     363         1826
+   9    188407     1658    3863    107.7     353         1766
+  10    190743     1641    3681    106.7     350         1747
+  11    200584     1617    3581    105.1     346         1722
+  12    213342     1576    3435    102.0     337         1678
+  13    243503     1565    3381    100.8     334         1666
+  14    266955     1553    3341     99.5     330         1653
+  15    250953     1547    3302     97.7     324         1645
+  16    217903     1537    3260     96.6     322         1634
+  17    205696     1525    3240     94.5     318         1619
+  18    203802     1511    3194     93.3     315         1604
+  19    201916     1515    3199     93.3     315         1609
+  20    193553     1520    3215     93.8     318         1614
+  21    154518     1556    3319     96.2     324         1652
+  22    149597     1578    3475     96.8     326         1675
+  23    156944     1638    3882    101.4     338         1740
+hourly mean context range 1511-1802 (+19% max/min); generated 93.3-114.5 (+23%)
+Pearson r(hourly requests, hourly mean context) = -0.52; r(hourly requests, hourly mean generated) = -0.36
+
+== Dispersion index of 10 s counts (1 = Poisson)
+              arrivals whole day TRACE30 window
+              original     19.03           8.58
+ thinned peak 20 s1000      5.40           2.53   (keep p = 0.2413)
+ thinned peak 20 s1001      5.33           2.70   (keep p = 0.2413)
+ thinned peak 20 s1002      5.35           3.24   (keep p = 0.2413)
+ thinned peak 40 s1000      9.69           4.33   (keep p = 0.4826)
+ thinned peak 40 s1001      9.62           4.31   (keep p = 0.4826)
+ thinned peak 40 s1002      9.71           4.93   (keep p = 0.4826)
+Independent thinning with keep probability p maps dispersion D to 1 + p (D - 1).

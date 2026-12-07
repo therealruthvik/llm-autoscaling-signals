@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-kind_vs_sim.py - per-policy mean SLO attainment and pod-seconds, kind (measured
+kind_vs_sim.py - per-policy mean SLO attainment and pod-seconds, kind (emulated
 on the emulator) next to the simulator's baseline run with the same seeds.
 
 Usage: python analysis/kind_vs_sim.py analysis/results/kind_trials.csv sim/results/sweep_v2.csv

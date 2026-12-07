@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-slo_sensitivity.py - MEASURED (kind campaign) SLO attainment under relaxed TTFT
+slo_sensitivity.py - EMULATED (kind campaign) SLO attainment under relaxed TTFT
 and TPOT limits, and the split of misses into TTFT-only, TPOT-only and both.
 
-Usage: python analysis/slo_sensitivity.py runs/main
+Usage: python analysis/slo_sensitivity.py runs/main > analysis/results/slo_sensitivity_v2.txt
+(revision round 1 relabelled the output EMULATED; slo_sensitivity.txt is the earlier run)
 """
 import glob
 import json
@@ -30,7 +31,7 @@ for d in sorted(glob.glob(os.path.join(camp, "*", "*", "trial*"))):
             np.sum((tt > 1) & (tp > .15)) / n]
     acc[(cfg["load"], cfg["policy"])].append(row)
 hdr = " ".join(f"ttft{a:g}/tpot{b:g}" for a, b in LIMITS)
-print(f"MEASURED kind campaign, mean over trials\n{'load':>5} {'policy':>11}  {hdr}  | miss: ttft-only tpot-only both")
+print(f"EMULATED (kind campaign), mean over trials\n{'load':>5} {'policy':>11}  {hdr}  | miss: ttft-only tpot-only both")
 for (load, pol), rows in sorted(acc.items()):
     m = np.mean(rows, 0)
     print(f"{load:>5} {pol:>11}  " + "  ".join(f"{x:13.3f}" for x in m[:len(LIMITS)])
