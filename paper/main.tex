@@ -101,7 +101,7 @@ load, running attained more than ingress (0.91 against 0.85) at about twice
 the pod-seconds. Our contributions
 are:
 \begin{itemize}
-\item A controlled comparison of eight reactive scaling policies (about four
+\item A controlled comparison of eight reactive scaling policies (four
   signal families: in-flight work, KV usage, latency and request rate) and static
   provisioning at three levels of evidence: a measured single-replica profile
   of vLLM~0.32.0 on a T4 (three sessions on two providers, plus a long-prompt
@@ -134,9 +134,12 @@ every 15\,s) reads a metric and sets the desired replica count. For an
 external metric with an average-value target, the desired count is the metric
 total divided by the per-replica target; scale-down is smoothed by a
 stabilization window~\cite{k8shpa}. KEDA exposes Prometheus queries to the HPA
-as external metrics~\cite{keda}. The end-to-end reaction time is therefore
-the sum of the Prometheus scrape interval, the HPA sync period and the
-replica startup time.
+as external metrics~\cite{keda}. The end-to-end reaction time therefore has
+three parts: the time for the signal itself to cross its target (which
+depends on the signal and on any rate window it is computed over), a polling
+delay of up to one scrape interval plus one HPA sync period (the two run at
+an arbitrary phase relative to the load), and pod scheduling plus replica
+startup.
 
 \textbf{Signals exposed by vLLM.} vLLM exports the number of waiting and
 running requests, KV-cache usage, and latency histograms. vLLM admits a
@@ -147,8 +150,9 @@ requests wait.
 \textbf{Autoscalers for LLM serving.} Liu and Hu decompose predictive
 autoscaling under long startup delays and find that delay-aware lookahead is
 the largest single factor~\cite{liu2026decomposing}. Their reactive baselines
-are QPS-based HPA and queue-based KEDA; they do not compare CPU, GPU
-utilization, batch-size or TTFT-based reactive scaling, do not sweep scrape
+are QPS-based HPA and queue-based KEDA; they do not compare batch-size,
+KV-cache or TTFT-based reactive scaling (neither study evaluates CPU or GPU
+utilization), do not sweep scrape
 interval, HPA sync period or maximum replicas, and their hardware validation
 is a single small-scale run per controller. In their simulations, no dynamic
 method beat a static allocation tuned in hindsight, which agrees with our
@@ -338,8 +342,8 @@ pod.
 
 A request meets the SLO if its TTFT is at most 1\,s and its TPOT at most
 150\,ms; failed requests count as misses. Both limits are met with margin by
-an unloaded T4 replica (TTFT p99 below 1\,s and TPOT about 18\,ms up to
-8 requests/s), so a miss indicates overload rather than slow hardware;
+a T4 replica below capacity (up to 8 requests/s, TTFT p99 below 1\,s and
+TPOT p50 rising from 18\,ms at 1 request/s to 76\,ms at 8), so a miss indicates overload rather than slow hardware;
 Section~\ref{sec:sweeps} relaxes both. SLO attainment is the fraction of all
 sent requests that meet the SLO. Cost is pod-seconds from the start of the load
 until 30\,s after its end, counting every pod that exists, whether starting,
@@ -678,9 +682,14 @@ requests in the backlog have already waited past the 1\,s TTFT limit by the
 time any added replica is ready.
 
 \textbf{Queue-based signals overshoot.} The waiting count keeps reporting the
-backlog, about a thousand requests, so the queue, combined and ttft
-policies ask for $\lceil 1000/5 \rceil$ replicas and reach the maximum of eight
-in every trial, although the added replicas never queue. Bounded signals behave
+backlog, about a thousand requests, so the queue and combined policies ask
+for $\lceil 1000/5 \rceil$ replicas and reach the maximum of eight in every
+trial, although the added replicas never queue. The ttft policy also reached
+eight in every trial, by a different route: it scales by the ratio of p90
+TTFT to its 1\,s target, and even the emulator's TTFT, which leaves out
+queueing time, stayed above the target long enough for repeated
+multiplications to reach the limit; with vLLM's definition, which includes
+the backlog's waiting time, the ratio would be larger still. Bounded signals behave
 differently: running requests cannot exceed 256 on the saturated pod, and the
 added pods report only their share of new arrivals. The running and kv-cal
 policies peaked at 7.0--7.6 pods on average and used 5--15\% fewer pod-seconds
@@ -758,7 +767,7 @@ in for the next 60\,s~\cite{knativekpa}. We added this rule to the simulator
 (\texttt{sim/followup3.py}). Under the step load, with five seeds, it attained
 0.39 at a target of 50 in-flight requests per replica and 0.41 at 30, against
 0.31 for running and 0.27 for queue under the HPA, at 2{,}590--2{,}625
-pod-seconds. Faster detection helps, as the bound predicts, but the 73\,s
+pod-seconds (schedule plus 30\,s). Faster detection helps, as the bound predicts, but the 73\,s
 startup still holds it far below static-3.
 
 \textbf{Within the HPA, the control-loop settings matter little.} Shortening the scrape interval from
@@ -792,7 +801,7 @@ policies under the step load. The ttft target barely matters (0.197--0.198 for
 0.75--2\,s). The best step attainment over all targets tested is 0.33. Targets
 matter more under sustained load: under the steady load, running at 30 per
 replica attains 0.74 against 0.55 at 50, at 2{,}889 against 2{,}430
-pod-seconds, and kv-cal at 0.04 attains 0.74 against 0.49 at 0.06.
+pod-seconds (schedule plus 30\,s), and kv-cal at 0.04 attains 0.74 against 0.49 at 0.06.
 
 \textbf{Shorter rate windows do not rescue qps.} With a 30\,s window, qps attains
 0.14 (step) and 0.36 (ramp), against 0.12 and 0.32 with 1\,min. With a 15\,s
@@ -818,11 +827,13 @@ at 1{,}740 pod-seconds. Like qps, it reads zero with a 15\,s window.
 \textbf{A static floor helps every reactive policy.} Keeping two replicas
 always on and scaling running requests above them (running-floor2) raises step
 attainment from 0.31 to 0.50 and ramp from 0.69 to 0.91, and serves every
-request under the steady load at 975 pod-seconds. The floor also makes the
+request under the steady load at 975 pod-seconds (schedule plus 30\,s;
+static-2 uses 780 on the same window). The floor also makes the
 policy robust to startup delay: with a 300\,s startup, running alone falls to
 0.07 (step) and 0.14 (ramp), while running-floor2 keeps 0.42 and 0.61. Under
 bursts that exceed the floor, three static replicas still do better at lower
-cost (1.0 at 1{,}170 against 0.50 at 2{,}493 step pod-seconds).
+cost (1.0 at 1{,}170 against 0.50 at 2{,}493 step pod-seconds, schedule plus
+30\,s).
 
 \textbf{The scheduling cap bounds the running signal.} Lowering vLLM's
 \texttt{max\_num\_seqs} from 256 to 64 limits running requests, and with it
@@ -879,7 +890,9 @@ scales the excess dispersion of short-term counts by $p$: the dispersion
 index of 10\,s counts falls from 19.0 in the full trace to 5.3--5.4 at a peak
 of 20 ($p=0.24$) and 9.6--9.7 at 40 (\texttt{analysis/results/trace\_mix.txt}),
 so the thinned replay is smoother at short time scales than the service it
-comes from. Prompt and output lengths are drawn i.i.d.\ from our lognormal
+comes from. This favors the ingress policy, whose one-minute rate window
+averages over sub-minute bursts; its near-perfect attainment on the replay
+may be optimistic for the unthinned service. Prompt and output lengths are drawn i.i.d.\ from our lognormal
 mix, not from the trace, whose mean context of 1{,}631 tokens lies outside the
 calibrated range. The request rate is therefore proportional to the work
 offered by construction, and the ingress target of 6.4 requests/s, derived on
@@ -1024,9 +1037,11 @@ against the target (ingress: 3\% either way).
 
 \textbf{The result depends on how steeply latency grows with batch size.}
 Halving the slope of the TPOT curve, as a stand-in for hardware on which
-batching costs less, removed the problem at peak 40: running at 50 and 30
-attained 0.999 at 0.82 and 0.94 times the reference cost, with 605--810
-replica changes. Making a replica 19\% slower (iteration time scale 1.12 instead of 0.94,
+batching costs less, removed the attainment and cost gap at peak 40: running
+at 50 and 30 attained 0.999 at 0.82 and 0.94 times the reference cost. It did
+not remove the churn (605--810 replica changes, against 89 for ingress), and
+the reference static size was not re-derived for the faster server, so part
+of the lower cost ratio reflects the extra capacity per replica. Making a replica 19\% slower (iteration time scale 1.12 instead of 0.94,
 fitted to the real 2$\times$T4 static-1 result) or 15\% faster (0.80, fitted
 to the measured goodput at 16 requests/s) on the 30-minute window below kept
 running and kv-cal within 0.02 of ingress or above it (simulated,
@@ -1050,10 +1065,12 @@ divides arrivals by a per-replica rate derived for one request mix. With its
 target set 25\% or 50\% too low, ingress on the 30-minute window (simulated) attained 0.90
 and 0.92 at 1.3--1.7 times its default pod-seconds; set 25\% or 50\% too high,
 which is what a shift to heavier requests looks like to a fixed target, it
-attained 0.74 and 0.44. A saturation alarm at 150 running requests per replica
-did not fire on this window. The real trace's hourly mix moved by about 20\%
+attained 0.74 and 0.44. We added a saturation alarm at 150 running requests
+per replica only to ingress at its correct target, where it never fired; we
+did not test whether it catches a misset target. The real trace's hourly mix moved by about 20\%
 (above), so a request-rate target has to be re-derived when per-request work
-changes, or replaced by a token-rate signal.
+changes, or replaced by a signal that tracks per-request work, such as
+arriving prompt tokens.
 
 \textbf{A floor helps only when it covers the trough.} At a peak of 20, the
 trough hour needs about two replicas, so a floor of two removes most
@@ -1133,10 +1150,17 @@ idle during runs. Image pull time is excluded because the emulator image is
 small and cached; a real vLLM image adds minutes to the first start on a node.
 
 \textbf{Signals and settings not evaluated.} We do not evaluate token-rate
-signals~\cite{lai2025tokenscale}. A rate of arriving tokens is a measure of
-offered work, closer to our ingress policy than to qps, and would track load
-when the request mix changes, which a request rate does not
-(Section~\ref{sec:trace}); we have not tested it. We vary
+signals~\cite{lai2025tokenscale}. Only prompt tokens are known when a request
+arrives; output length is known only after generation, and a rate of
+generated tokens measures served work, like qps. A rate of arriving prompt
+tokens is a measure of
+offered work, closer to our ingress policy than to qps, and would track
+changes in prompt length, which a request rate does not
+(Section~\ref{sec:trace}); we have not tested it. Nor do we evaluate a
+policy on TPOT (inter-token latency), which HeteroScale found a clearer
+latency signal than TTFT~\cite{li2025heteroscale}; its elasticity on our T4
+profile is 1.6 between 4 and 8 requests/s, below the threshold of 2, so it
+may not oscillate. Our conclusions about latency signals apply to TTFT only. We vary
 \texttt{max\_num\_seqs}, which bounds the running signal, only in
 simulation. We do not evaluate CPU- or GPU-utilization
 policies. The emulator's CPU use does not resemble vLLM's, and our profiling
@@ -1159,8 +1183,9 @@ load-aware routing is evaluated only in simulation.
 
 \textbf{Limited hardware validation.} Our only multi-replica run on real
 vLLM uses two T4 GPUs, one burst shape, three seeds and a script in place of
-Kubernetes, Prometheus and KEDA (Section~\ref{sec:kind}). It preserved the
-policy ranking but attained 0.08--0.14 less than the emulated cluster, a
+Kubernetes, Prometheus and KEDA (Section~\ref{sec:kind}). It kept the
+reactive policies between one and two static replicas, with running and
+kv-cal swapped within seed-to-seed spread, but attained 0.08--0.14 less than the emulated cluster, a
 gap we have explained only in part. It did not include the ttft policy, whose
 cluster results are affected by the emulator's TTFT definition, nor the trace,
 whose oscillation depends on how running requests grow with load.
@@ -1200,9 +1225,13 @@ target, in turn, is only correct while per-request work stays fixed, and the
 trace's request mix moved by about 20\% over the day. A KV-cache threshold of
 0.8, a common default, never triggered with 256-token prompts. For operators
 in a similar regime, we suggest scaling on arriving requests (or arriving
-tokens, which we did not test) with a target re-derived when the mix changes,
-a floor sized for the daily trough, and saturation signals at low targets or
-as alarms. Whether these results hold with long prompts, larger models, other
+prompt tokens, which we did not test) with a target re-derived when the mix
+changes, and a floor sized for the daily trough. A saturation signal at a low
+target is an alternative to this, not an addition: the HPA takes the largest
+replica count across triggers, so adding one to ingress would bring back its
+cost and churn. As a high-threshold alarm next to ingress it does no harm
+when the target is right, but we have not tested whether it rescues a wrong
+one. Whether these results hold with long prompts, larger models, other
 GPUs and more real replicas remains open.
 
 \section{Artifact}
