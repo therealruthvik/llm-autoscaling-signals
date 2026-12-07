@@ -1,0 +1,16 @@
+== peak 20 req/s, SIMULATED, 3 seeds; cost vs static-3
+  policy |  slo 60s  slo 300s  seed range 300s | cost 60s cost 300s | scale ev 60s   300s
+ ingress |    1.000     1.000   0.999-1.000 n=3 |     0.84      0.86 |           65      9
+     qps |    0.999     0.999   0.999-1.000 n=3 |     0.83      0.86 |           49     10
+ running |    0.920     0.994   0.991-0.997 n=3 |     1.70      1.20 |         1546    441
+  kv-cal |    0.946     0.995   0.993-0.997 n=3 |     1.59      1.25 |         1409    461
+   queue |    0.568     0.762   0.760-0.766 n=3 |     3.07      2.88 |         1031    569
+
+== peak 40 req/s, SIMULATED, 3 seeds; cost vs static-5
+  policy |  slo 60s  slo 300s  seed range 300s | cost 60s cost 300s | scale ev 60s   300s
+ ingress |    0.998     0.998   0.998-0.998 n=3 |     0.91      0.94 |           89     16
+     qps |    0.995     0.995   0.995-0.995 n=3 |     0.90      0.93 |           73     18
+ running |    0.852     0.941   0.927-0.955 n=3 |     2.53      2.20 |         2463   1121
+  kv-cal |    0.867     0.956   0.950-0.968 n=3 |     2.54      2.11 |         2431   1063
+   queue |    0.737     0.827   0.826-0.829 n=3 |     3.66      3.50 |          901    589
+
