@@ -7,7 +7,7 @@ plots.py - paper figures (PDF) from measured and simulated results.
   fig_timeline.pdf  one step-burst trial: replicas and queue over time
   fig_sweeps.pdf    SIMULATED sensitivity sweeps
 
-Usage: python analysis/plots.py [--campaign runs/main] [--sweep sim/results/sweep_v1.csv]
+Usage: python analysis/plots.py [--campaign runs/main] [--sweep sim/results/sweep_v2.csv]
 """
 import argparse
 import csv

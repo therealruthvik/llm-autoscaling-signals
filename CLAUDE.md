@@ -55,8 +55,8 @@ python analysis/burst_bound.py > analysis/results/burst_bound.txt   # signal-ind
 
 # Analysis -> analysis/results/*.txt, paper tables and figures
 python analysis/summarize_trials.py runs/main [--csv analysis/results/kind_trials.csv]
-python analysis/kind_vs_sim.py analysis/results/kind_trials.csv sim/results/sweep_v1.csv
-python analysis/plots.py --campaign runs/main --sweep sim/results/sweep_v1.csv
+python analysis/kind_vs_sim.py analysis/results/kind_trials.csv sim/results/sweep_v2.csv
+python analysis/plots.py --campaign runs/main --sweep sim/results/sweep_v2.csv
 python analysis/fidelity_latex.py runs/emuval_v2/fidelity.csv > paper/fidelity_table.tex
 python analysis/routing_latex.py sim/results/followup_v1.csv > paper/routing_table.tex
 

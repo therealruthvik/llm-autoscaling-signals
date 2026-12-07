@@ -12,39 +12,36 @@
 \title{Which Signal Should LLM Inference Scale On?\\
 A Controlled Comparison of Reactive Kubernetes Autoscaling Signals\\
 Calibrated to Measured vLLM Behavior}
-\author{\IEEEauthorblockN{Ruthvik Garlapati}\IEEEauthorblockA{Independent}}
+\author{\IEEEauthorblockN{Ruthvik Garlapati}\IEEEauthorblockA{Independent Researcher\\ruthvik.garla@gmail.com}}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Operators who autoscale vLLM on Kubernetes must pick a metric to scale on,
-usually from vendor guidance that is not backed by controlled comparisons. We
-measured a single vLLM replica on an NVIDIA T4 in three sessions on two
-providers, plus one session with long prompts. We then compared reactive scaling policies and static provisioning
-on a real Kubernetes control plane, using an emulator calibrated to those
-measurements, in 80 trials under burst and ramp workloads, and in a
-discrete-event simulator that reproduces the cluster's SLO attainment within
-0.05 for every policy in that campaign. The answer depends on the workload. Under short bursts
-above one replica's capacity, three static replicas met the latency SLO for
-all requests, while the best reactive policies, which scale on running
-requests or a calibrated KV-cache target, met it for 32\% (burst) and 68--70\%
-(ramp) of requests at 1.8 times the GPU time. The 73\,s replica startup, not
-the signal, sets the outcome: a bound that depends only on when the first
-added replica becomes ready ranks the policies in the measured order. On a simulated 24-hour replay of a production
-trace, the ranking reverses: scaling on offered load met the SLO for at least
-99.8\% of requests at 0.84--0.91 times the cost of the smallest sufficient
-static size, while running-request and KV-cache policies attained 0.85--0.95
-at 1.6--2.5 times the cost. These saturation signals grow faster than load,
-so the HPA's proportional rule scales in too far and the replica count
-oscillates. The full-day reversal is shown only in simulation; a 30-minute
-window replayed on the cluster matches the simulator within 0.02 in
-attainment, and a two-replica burst on two T4 GPUs with real vLLM preserves
-the burst ranking at 0.08--0.14 lower attainment. With 256-token prompts a
-KV-cache threshold of 0.8 never fired, because KV usage peaked at 35\% under
-overload; with 1{,}024-token prompts it fired only far past capacity, after
-the queue. A widely used vLLM emulator omits queueing time from its TTFT
-metric. Code, measurements and logs are released.
+Operators who autoscale vLLM on Kubernetes must choose a scaling metric,
+often from untested vendor guidance. We measured
+a single vLLM replica on an NVIDIA T4,
+then compared reactive scaling policies and static provisioning in 80 trials
+on a real Kubernetes control plane with a calibrated emulator, and in a
+discrete-event simulator that matches the cluster's SLO attainment within 0.05
+in the main campaign and within 0.09 in all campaigns.
+Under short bursts above
+one replica's capacity, three static replicas met the latency SLO for all
+requests, while the best reactive policies, which scale on running requests or
+a calibrated KV-cache target, met it for 32\% (burst) and 68--70\% (ramp) of
+requests at 1.8 times the GPU time; the 73\,s replica startup, rather than the
+signal, sets the outcome. On a simulated 24-hour replay of a production trace
+the ranking reverses: load-proportional signals met the SLO for at least 99.5\% of requests at 0.83--0.94 times
+the cost of the smallest sufficient static size. Running-request and KV-cache
+signals grow faster than load, so the HPA's proportional rule makes the
+replica count oscillate: they attained 0.94--0.995 at 1.2--2.2 times the cost
+with the default 300\,s scale-down window, and 0.85--0.95 at 1.6--2.5 times
+with 60\,s. The
+full-day result is simulated; a 30-minute cluster replay matches the simulator
+within 0.02, and real vLLM on two T4 GPUs preserves the burst ranking at
+0.08--0.14 lower attainment. A KV-cache threshold of 0.8 never fired with
+256-token prompts, and a public vLLM emulator omits queueing from its
+TTFT metric. Code, measurements and logs are released.
 \end{abstract}
 
 \section{Introduction}
@@ -55,8 +52,8 @@ which lets the HPA act on arbitrary Prometheus queries. The operator must
 choose which server metric to scale on: queue depth, batch size, KV-cache
 usage, a latency signal such as time to first token (TTFT), or request
 throughput. Public guidance differs. Cloud documentation recommends queue size
-for throughput and batch size for latency-sensitive workloads and warns that
-GPU utilization is misleading~\cite{gke2026autoscaling}; the llm-d Workload
+for throughput and batch size for latency-sensitive workloads and notes that
+GPU utilization does not measure how much work the GPU does~\cite{gke2026autoscaling}; the llm-d Workload
 Variant Autoscaler treats a replica as saturated at a KV-cache utilization of
 0.8 or five queued requests by default~\cite{llmdwva}. These
 recommendations are rarely accompanied by controlled comparisons under the
@@ -87,8 +84,10 @@ the first added replica becomes ready caps every policy's attainment and
 ranks the policies in the measured order. In simulation, neither tuning
 the targets nor better request routing recovers them. On a day of production
 traffic, where load changes over minutes and hours, reactive scaling does
-save GPU time, but only with a signal proportional to the offered load: the
-saturation signals that win under bursts scale in too far and oscillate. Our
+save GPU time, but only with a signal proportional to load: the saturation
+signals that win under bursts scale in too far and oscillate, and even with
+the default 300\,s scale-down window they cost 1.2--2.2 times the static
+reference. Our
 contributions are:
 \begin{itemize}
 \item A measured single-replica profile of vLLM~0.32.0 serving
@@ -106,9 +105,10 @@ contributions are:
   signal that cannot reach common thresholds when prompts are short, a
   throughput signal that measures served rather than offered load
   (Section~\ref{sec:mechanisms}), and saturation signals that grow faster
-  than load and therefore oscillate under the HPA's proportional rule
+  than load and therefore oscillate under the HPA's proportional rule, less
+  but still measurably with the default 300\,s window
   (Section~\ref{sec:trace}).
-\item Evidence that the TTFT metric of a widely used vLLM emulator excludes
+\item Evidence that the TTFT metric of a public vLLM emulator excludes
   queueing time, unlike vLLM, which biases TTFT-based scaling in emulated
   experiments (Section~\ref{sec:kind}).
 \item Simulated sensitivity sweeps over policy targets, rate windows, scrape
@@ -148,7 +148,7 @@ the largest single factor~\cite{liu2026decomposing}. Their reactive baselines
 are QPS-based HPA and queue-based KEDA; they do not compare CPU, GPU
 utilization, batch-size or TTFT-based reactive scaling, do not sweep scrape
 interval, HPA sync period or maximum replicas, and their hardware validation
-is a single run. Ramani and Tantawi fit a queueing model to predict TTFT and
+is a single small-scale run per controller. Ramani and Tantawi fit a queueing model to predict TTFT and
 inter-token latency and use it in an SLO-driven
 autoscaler~\cite{ramani2026queueing}. Chiron uses queue size, utilization and
 SLOs in a hierarchical design~\cite{patke2025chiron}; SageServe scales GPU VMs
@@ -173,12 +173,28 @@ eight candidate signals on a production fleet of prefill--decode disaggregated
 LLM serving~\cite{li2025heteroscale}: prefill and decode throughput, GPU
 utilization, SM activity, TTFT and time between tokens. It adopted decode
 throughput, found that decode GPU utilization stays high as load falls, and
-found that TTFT and time-between-token signals react late, overshoot and
-oscillate. It did not evaluate queue length or KV-cache usage, and lists
+found that TTFT-based scaling reacts late, overshoots and oscillates, while
+time between tokens was the clearer latency signal. It did not evaluate queue length or KV-cache usage, and lists
 KV-cache-aware autoscaling as future work. Our study covers the signals HeteroScale left out, on colocated
 (non-disaggregated) vLLM, under identical control loops. Our work is
 complementary to all of the above: we do not propose a controller, but measure
 how the reactive signals that operators deploy today behave, and why.
+
+\textbf{Autoscaling for ML inference before LLMs.} Earlier model-serving
+systems faced the same tension between provisioning delay and reactive
+scaling. MArk uses predictive autoscaling to hide provisioning latency instead
+of relying on feedback-control scaling or over-provisioning, and covers load
+spikes with serverless instances~\cite{zhang2019mark}. InferLine pairs a
+low-frequency planner that provisions a pipeline with a high-frequency tuner
+that reacts to bursts~\cite{crankshaw2020inferline}, a structure close to the
+static floor plus reactive scaling we evaluate. INFaaS combines VM-level
+horizontal autoscaling with model-level autoscaling across model
+variants~\cite{romero2021infaas}. These systems serve DNN requests with short,
+predictable service times; LLM requests run far longer and vary with output
+length, and replicas take tens of seconds to minutes to start. Surveys of cloud
+autoscaling classify reactive threshold rules alongside queueing,
+control-theoretic and predictive approaches~\cite{lorido2014review,qu2018autoscaling};
+the policies we study are all of the reactive, threshold-based kind.
 
 \textbf{Setup times in general cloud autoscaling.} Outside LLM serving,
 Gandhi et al.\ studied capacity management for data centers whose servers
@@ -205,7 +221,8 @@ starts of the vLLM OpenAI-compatible server, then open-loop Poisson load at
 1, 2, 4, 8, 16, 24 and 32 requests/s for 60\,s each, recording per-request
 TTFT, time per output token (TPOT) and end-to-end latency, and a 1\,Hz trace
 of waiting and running requests and KV-cache usage. Prompt and output lengths
-are lognormal (means 256 and 128 tokens, $\sigma=0.6$), with outputs forced to
+are lognormal (medians 256 and 128 tokens, $\sigma=0.6$; realized means 303
+and 150), with outputs forced to
 the sampled length. We repeated the whole procedure in three sessions: two on
 Kaggle and one on Google Colab (Table~\ref{tab:env}).
 
@@ -223,7 +240,10 @@ removed from the Service and given 120\,s to finish in-flight requests.
 \subsection{Policies}
 Table~\ref{tab:policies} lists the policies. Each is a KEDA ScaledObject with
 one or two Prometheus triggers, minimum one and maximum eight replicas, and a
-60\,s scale-down stabilization window. Where a target is derived from our
+60\,s scale-down stabilization window, shorter than the Kubernetes default
+of 300\,s~\cite{k8shpa}. Section~\ref{sec:sweeps} varies the window under
+step, ramp and steady loads, and Section~\ref{sec:trace} repeats the trace
+study at 300\,s. Where a target is derived from our
 measurements, it is the signal's mean value on the T4 at 6.4 requests/s, which is
 80\% of measured saturated capacity, interpolated between the 4 and
 8 requests/s levels. For example, the running target of 50 is far below the
@@ -344,7 +364,7 @@ Session & Provider & Driver & Cold start trial 0 \\
 \bottomrule
 \end{tabular}\\[2pt]
 {\footnotesize $^\dagger$A smoke test earlier in the same session had populated the
-model and compilation caches. $^\ddagger$Long prompts (mean 1{,}024 input
+model and compilation caches. $^\ddagger$Long prompts (median 1{,}024 input
 tokens), one cold start, rates 0.5--16 requests/s.}
 \end{table}
 
@@ -372,15 +392,15 @@ peaks at 34.3--34.6\% even under the heaviest overload (32 requests/s). With the
 output lengths, the server is limited by its scheduling cap and compute, not by
 KV-cache memory: a KV-cache threshold of 80\%, a commonly suggested value, is
 never reached by a single overloaded replica. KV-cache usage is not useless as a
-signal; it rises monotonically with load (mean 9.1\% at 8 requests/s), but a
+signal; it rises monotonically with load (about 9\% on average at 8 requests/s), but a
 useful threshold for this workload is an order of magnitude below the common
 default. Liu and Hu report the opposite regime for long contexts, where
 KV-cache pressure dominates TTFT~\cite{liu2026decomposing}; together these suggest
 that the right KV-cache threshold depends on the prompt-length distribution.
 
 \textbf{Long prompts.} To test that regime, a fourth session repeated the
-profile with prompts four times longer (lognormal, mean 1{,}024 input tokens,
-capped at 1{,}536; outputs unchanged), one session and one cold start (Table~\ref{tab:env}).
+profile with prompts four times longer (lognormal, median 1{,}024 input tokens,
+capped at 1{,}536, realized mean 1{,}052; outputs unchanged), one session and one cold start (Table~\ref{tab:env}).
 % Source: data/results_longctx_run1; analysis/results/longctx_summary.txt.
 Capacity falls to about 3 requests/s: TTFT p99 is 1.7\,s at 2 requests/s and
 14.1\,s at 4, and the server completes at most 2.98 requests/s (8 offered).
@@ -411,7 +431,7 @@ and sweep it in simulation.
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/fig_main.pdf}
-\caption{Measured on the kind cluster with the calibrated emulator: SLO
+\caption{Emulated on the kind cluster with the calibrated emulator: SLO
 attainment and pod-seconds per policy (mean of five paired trials; error bars
 are 95\% confidence intervals). Pod-seconds cover the schedule plus 30\,s.}
 \label{fig:main}
@@ -467,6 +487,7 @@ and in the same order. Under bursts, a policy's rank is thus set by when its
 first added replica becomes ready; the bound ignores later misses, such as
 arrivals routed to the backlogged replica.
 
+% Source: analysis/results/kind_vs_sim.txt (kind_trials.csv vs sim/results/sweep_v2.csv, incl. Spearman).
 \textbf{Agreement with the simulator.} Running the simulator with the same
 policies, workloads and seeds reproduces the measured SLO attainment within
 0.05 for all 16 policy--workload pairs; the rank correlation between policies is
@@ -539,7 +560,7 @@ except for running on the trace window, where the cluster used 14\% more.
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/fig_timeline.pdf}
-\caption{Measured, step workload, trial 0: pods and total waiting requests for
+\caption{Emulated, step workload, trial 0: pods and total waiting requests for
 queue, kv-default and static-3. Under queue, the backlog is all on the original
 pod and drains at that pod's rate after the burst.}
 \label{fig:timeline}
@@ -615,7 +636,8 @@ measured cluster trials.
 \textbf{Startup delay matters most.} Under the step load, the running policy's
 SLO attainment falls from 0.56 with a 30\,s startup to 0.31 at the measured
 73\,s, and to 0.07 at 300\,s or more, where it equals one static replica
-(0.068). Under the ramp it falls from 0.91 to 0.69 to 0.13. Every scaling policy
+(0.068). Under the ramp it falls from 0.91 to 0.69, then to 0.14 at 300\,s
+and 0.13 at 600\,s. Every scaling policy
 declines in the same way.
 
 \textbf{The control loop matters little.} Shortening the scrape interval from
@@ -661,7 +683,11 @@ so the policy never scales. A 15\,s window raises ttft from 0.20 to 0.21.
 requests arriving at the gateway (ingress) instead of completions removes the
 cap that makes qps under-scale: the burst corresponds to $20/6.4 \approx 3.1$
 replicas at the ingress target, and ingress peaks at three, the static size
-that serves the step load. It does not arrive sooner. Under the
+that serves the step load, not at $\lceil 3.1\rceil = 4$. This is consistent
+with the HPA's default 10\% tolerance~\cite{k8shpa}: the one-minute rate rises
+gradually, so the HPA reaches three replicas before the rate reaches 20
+requests/s, and at three replicas the ratio $20/(3 \times 6.4) \approx 1.04$
+lies inside the tolerance, so no fourth replica is added. It does not arrive sooner. Under the
 step load ingress attains 0.20 at 982 pod-seconds, against 0.31 at 2{,}030 for
 running and 0.12 at 651 for qps; under the ramp, 0.49 at 1{,}122 against 0.69
 and 0.32. Lowering its target to 4 per replica raises ramp attainment to 0.66
@@ -692,7 +718,8 @@ and with a central queue from which replicas pull work. Least-request routing
 raises attainment by 0.02--0.08, because new arrivals avoid the saturated
 original replica. The central queue moves the backlog onto new replicas and
 cuts step TTFT p99 from 125\,s to 49\,s for running, but does not raise
-attainment, and lowers it by up to 0.11: the moved requests have already
+attainment, and lowers it by up to 0.11 for the policies in
+Table~\ref{tab:routing}: the moved requests have already
 missed the SLO, and they load the new replicas with large batches, so requests
 that arrive afterwards decode at a slower TPOT or wait. Requests that queue during the startup delay are lost
 under any routing.
@@ -705,7 +732,7 @@ scheme. Under the steady load, two static replicas meet the SLO for every
 request at 960 pod-seconds (schedule plus 120\,s); the best reactive policy,
 ttft, attains 0.64 at 3{,}123.
 
-\textbf{The SLO definition does not change the ranking (measured).} On the
+\textbf{The SLO definition does not change the ranking (emulated).} On the
 cluster trials, relaxing the TTFT limit from 1\,s to 5\,s changes every
 policy's attainment by at most 0.003, and relaxing TPOT from 150 to 250\,ms
 raises every reactive policy by 0.04--0.07; the ranking is unchanged. Most
@@ -772,13 +799,33 @@ requests at 0.84 times the reference static cost at a peak of 20 and 0.91
 times at a peak of 40, with 65 and 89 replica changes over the day. The qps
 policy did almost as well: when no replica is overloaded for long,
 completions track arrivals, so the lag that hurt it under bursts mostly
-disappears. Static provisioning one replica below the reference met the SLO
+disappears. On the trace, then, what separates the policies is whether the
+signal is proportional to load, not whether it measures offered or served
+load; we prefer ingress because it also reacts sooner under bursts
+(Section~\ref{sec:mechanisms}). Static provisioning one replica below the reference met the SLO
 for only 0.72 of requests in both cases, missing nearly all of them in the
 busiest hours. The saturation signals that did best under bursts did worst
 here: running and kv-cal attained 0.85--0.95 at 1.6--2.5 times the reference
 cost, and queue and ttft attained 0.57--0.75 at 2.6--3.7 times. Running
 changed the replica count 1{,}546 times in a day at a peak of 20, against 65
 for ingress.
+
+\textbf{With the default 300\,s window the gap narrows but remains.}
+Table~\ref{tab:trace} uses the 60\,s scale-down window of all our runs. We
+repeated the reactive policies at the Kubernetes default of 300\,s (three
+seeds each; \texttt{sim/trace\_stab300.py}). The load-proportional policies
+barely change: ingress and qps attained 0.999--1.000 at a peak of 20 and
+0.995--0.998 at a peak of 40, at 0.86 and 0.93--0.94 times the reference
+cost, with 9--18 replica changes a day. The saturation signals improve
+markedly: running and kv-cal attained 0.994 and 0.995 at a peak of 20 (from
+0.920 and 0.946), at 1.20 and 1.25 times the reference cost (from 1.70 and
+1.59), and 0.941 and 0.956 at a peak of 40 (from 0.852 and 0.867), at 2.20 and
+2.11 times (from 2.53 and 2.54). Queue rose to 0.76 and 0.83. Their replica
+changes fell by 35--71\%, to 441--1{,}121 a day, but remained 37 to 70 times
+those of ingress. With the default window, therefore, the saturation signals
+nearly match load-proportional scaling on attainment at the lower peak, and
+the difference is mainly cost; at the higher peak they still miss more
+requests at more than twice the cost.
 
 \textbf{Saturation signals are not proportional to load, so they
 oscillate.} The HPA's average-value rule assumes that the per-replica signal
@@ -802,7 +849,7 @@ pays the 73\,s startup again. KV usage behaves the same way, because it
 follows the running batch. Under a short burst this convexity is harmless,
 because the load only rises; on a trace that rises and falls for hours it
 causes oscillation. HeteroScale reported delayed reaction, overshoot and
-oscillation for latency signals in production~\cite{li2025heteroscale}; we
+oscillation for TTFT-based scaling in production~\cite{li2025heteroscale}; we
 observe the same for the queue, running and KV signals that it did not evaluate.
 
 \textbf{A floor helps only when it covers the trough.} At a peak of 20, the
@@ -882,7 +929,7 @@ Poisson processes. The trace replay uses real arrival times from one day of
 one service, thinned to two load scales, and runs only in simulation; its
 prompt and output lengths are drawn from our lognormal mix, because the
 trace's longer contexts lie outside the calibrated range. All autoscaling workloads use
-short prompts (mean 256 tokens), the regime in which the scheduling cap
+short prompts (median 256 tokens), the regime in which the scheduling cap
 binds before KV-cache memory. We measured a single replica with long prompts
 (Section~\ref{sec:profile}), where KV usage does reach 0.8, but only in one
 session, and we have not run autoscaling policies in that regime. On the cluster, requests
@@ -909,21 +956,25 @@ Under bursts shorter than a few replica startup times, the choice of signal
 matters less than when capacity arrives. Every reactive policy adds replicas
 after the requests that will miss the SLO have already queued. In simulation
 under the step load, tuning targets, shortening rate windows and changing
-request routing moved attainment by at most 0.07 from the defaults, while
+request routing raised attainment by at most 0.06 above the defaults, while
 cutting startup from 73\,s to 30\,s nearly doubled it. Work that shortens cold
 start~\cite{fu2024serverlessllm,liu2026foundry,zhang2025blitzscale} therefore
 matters more for burst handling than the choice of signal, and until startup
 is short, capacity for expected bursts has to be provisioned in advance.
 
 Under diurnal production traffic, reactive scaling saves GPU time over static
-provisioning, but only with a signal proportional to the offered load, such
-as requests arriving at the gateway. The saturation signals that did best
-under bursts, running requests and KV-cache usage, grow faster than load, so
-the HPA's proportional rule scales in too far and the cluster oscillates;
+provisioning, but only with a signal proportional to load, such as requests
+arriving at the gateway or completions per second; arrivals are preferable
+because they also react sooner under bursts. The saturation signals that did
+best under bursts, running requests and KV-cache usage, grow faster than load,
+so the HPA's proportional rule scales in too far and the cluster oscillates.
+The default 300\,s scale-down window damps this and nearly closes the
+attainment gap at the lower peak, but these signals still cost 1.2--2.2 times
+the static reference;
 queue depth also overshoots on backlog. A KV-cache threshold of 0.8, a common
 default, never triggered with 256-token prompts, and with 1{,}024-token
 prompts it triggered only far past capacity. For operators, we suggest
-scaling on offered load, keeping a floor sized for the daily trough, and
+scaling on requests arriving at the gateway, keeping a floor sized for the daily trough, and
 treating saturation signals as alarms rather than as the quantity to divide by
 a per-replica target; we have not tested the last suggestion. A two-replica
 run on real vLLM preserved the burst ranking at lower attainment. Whether the
@@ -942,6 +993,9 @@ results (\texttt{sim/}), the two-replica T4 validation harness and its
 runbook (\texttt{validation/}), and the scripts that produce every table and
 figure in this paper (\texttt{analysis/}). The Azure trace is not
 redistributed; \texttt{data/PROVENANCE.md} gives its URL and checksum.
+
+\section*{Acknowledgment}
+The author chose the research question and ran the real-GPU profiling and validation runs on Kaggle and Google Colab. An AI assistant (Claude, Anthropic) was used extensively: it wrote most of the code (profiler, cluster setup, load generator, trial and campaign runners, autoscaling policies, the discrete-event simulator and its calibration, and the analysis scripts); it ran the emulated-cluster and simulator experiments on the author's machine; it drafted and edited most of the text and generated the figures and tables; and it performed a simulated peer review and an integrity check of the manuscript. All reported numbers come from logged runs that are released with this paper. The author takes full responsibility for the content.
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}

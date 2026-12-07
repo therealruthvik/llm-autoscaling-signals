@@ -15,3 +15,6 @@
  ramp     running     0.696    0.689       2550      2586     1.4%
  ramp    static-3     1.000    1.000       1410      1410     0.0%
  ramp        ttft     0.459    0.508       2240      2601    16.1%
+
+Spearman rank correlation of SLO attainment across policies, step: 0.970 (n=8)
+Spearman rank correlation of SLO attainment across policies, ramp: 0.970 (n=8)

@@ -1,26 +1,21 @@
 % Every entry verified against its arXiv/official page on 2026-10-25.
-@inproceedings{liu2026decomposing,
-  title     = {Decomposing Predictive {Kubernetes} Autoscaling for Large Language Model Serving Under Long Startup Delays},
-  author    = {Liu, Tianrui and Hu, Xiaohai},
-  booktitle = {IEEE International Conference on Cloud Computing Technology and Science (CloudCom)},
-  year      = {2026},
-  note      = {arXiv:2609.20874}
+@misc{liu2026decomposing,
+  title         = {Decomposing Predictive {Kubernetes} Autoscaling for Large Language Model Serving Under Long Startup Delays},
+  author        = {Liu, Tianrui and Hu, Xiaohai},
+  year          = {2026},
+  howpublished  = {arXiv:2609.20874}
 }
 @misc{ramani2026queueing,
   title         = {An Approximate Queueing Model of {LLM} Inference Serving for {SLO}-Driven Autoscaling},
   author        = {Ramani, Vishakha and Tantawi, Asser N.},
   year          = {2026},
-  eprint        = {2609.20957},
-  archivePrefix = {arXiv},
-  primaryClass  = {cs.PF}
+  howpublished  = {arXiv:2609.20957}
 }
 @misc{patke2025chiron,
   title         = {Hierarchical Autoscaling for Large Language Model Serving with {Chiron}},
   author        = {Patke, Archit and Reddy, Dhemath and Jha, Saurabh and Narayanaswami, Chandra and Kalbarczyk, Zbigniew and Iyer, Ravishankar},
   year          = {2025},
-  eprint        = {2501.08090},
-  archivePrefix = {arXiv},
-  primaryClass  = {cs.DC}
+  howpublished  = {arXiv:2501.08090}
 }
 @article{jaiswal2025sageserve,
   title   = {{SageServe}: Optimizing {LLM} Serving on Cloud Data Centers with Forecast Aware Auto-Scaling},
@@ -29,12 +24,13 @@
   volume  = {9},
   number  = {3},
   year    = {2025},
-  note    = {Article 61}
+  doi     = {10.1145/3771576}
 }
 @inproceedings{kwon2023vllm,
   title     = {Efficient Memory Management for Large Language Model Serving with {PagedAttention}},
   author    = {Kwon, Woosuk and Li, Zhuohan and Zhuang, Siyuan and Sheng, Ying and Zheng, Lianmin and Yu, Cody Hao and Gonzalez, Joseph E. and Zhang, Hao and Stoica, Ion},
   booktitle = {Proceedings of the 29th Symposium on Operating Systems Principles (SOSP)},
+  pages     = {611--626},
   year      = {2023}
 }
 @misc{gke2026autoscaling,
@@ -80,6 +76,7 @@
   author = {Yao Fu and Leyang Xue and Yeqi Huang and Andrei-Octavian Brabete and Dmitrii Ustiugov and Yuvraj Patel and Luo Mai},
   title = {{ServerlessLLM}: Low-Latency Serverless Inference for Large Language Models},
   booktitle = {18th USENIX Symposium on Operating Systems Design and Implementation (OSDI)},
+  pages = {135--153},
   year = {2024},
 }
 
@@ -180,4 +177,51 @@
   author       = {{Knative Documentation}},
   howpublished = {\url{https://knative.dev/docs/serving/autoscaling/}},
   note         = {Accessed 2026-11-01}
+}
+
+% Added 2026-12-06; checked against USENIX, ACM, Springer pages and Crossref that day.
+@inproceedings{zhang2019mark,
+  author    = {Chengliang Zhang and Minchen Yu and Wei Wang and Feng Yan},
+  title     = {{MArk}: Exploiting Cloud Services for Cost-Effective, {SLO}-Aware Machine Learning Inference Serving},
+  booktitle = {2019 USENIX Annual Technical Conference (USENIX ATC)},
+  pages     = {1049--1062},
+  year      = {2019},
+}
+
+@inproceedings{crankshaw2020inferline,
+  author    = {Daniel Crankshaw and Gur-Eyal Sela and Xiangxi Mo and Corey Zumar and Ion Stoica and Joseph Gonzalez and Alexey Tumanov},
+  title     = {{InferLine}: Latency-Aware Provisioning and Scaling for Prediction Serving Pipelines},
+  booktitle = {Proceedings of the 11th ACM Symposium on Cloud Computing (SoCC)},
+  pages     = {477--491},
+  year      = {2020},
+  doi       = {10.1145/3419111.3421285},
+}
+
+@inproceedings{romero2021infaas,
+  author    = {Francisco Romero and Qian Li and Neeraja J. Yadwadkar and Christos Kozyrakis},
+  title     = {{INFaaS}: Automated Model-less Inference Serving},
+  booktitle = {2021 USENIX Annual Technical Conference (USENIX ATC)},
+  pages     = {397--411},
+  year      = {2021},
+}
+
+@article{lorido2014review,
+  author  = {Tania Lorido-Botran and Jose Miguel-Alonso and Jose A. Lozano},
+  title   = {A Review of Auto-scaling Techniques for Elastic Applications in Cloud Environments},
+  journal = {Journal of Grid Computing},
+  volume  = {12},
+  number  = {4},
+  pages   = {559--592},
+  year    = {2014},
+  doi     = {10.1007/s10723-014-9314-7},
+}
+
+@article{qu2018autoscaling,
+  author  = {Chenhao Qu and Rodrigo N. Calheiros and Rajkumar Buyya},
+  title   = {Auto-Scaling Web Applications in Clouds: A Taxonomy and Survey},
+  journal = {ACM Computing Surveys},
+  volume  = {51},
+  number  = {4},
+  year    = {2018},
+  doi     = {10.1145/3148149},
 }
